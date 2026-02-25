@@ -1,6 +1,5 @@
-import UIKit
 import SwiftUI
-import ComposeApp
+import shared
 
 
 struct AboutListView: View {

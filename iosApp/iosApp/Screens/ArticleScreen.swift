@@ -1,26 +1,27 @@
 
 import SwiftUI
 import shared
-import KMPNativeCoroutines
 
+@MainActor
+class ArticlesViewModelWrapper: ObservableObject {
 
-extension ArticlesScreen{
-    @MainActor
-    class ArticlesViewModelWrapper: ObservableObject {
+    private let articlesViewModel = ArticlesViewModel()
 
-        private let articlesViewModel = ArticlesViewModel()
+    @Published var articlesState = ArticlesState(articles: [], loading: true, error: nil)
 
-        @Published var articlesState: ArticlesState
+    func loadArticles() {
+        articlesState = ArticlesState(articles: [], loading: true, error: nil)
 
-        init() {
-            self.articlesState = articlesViewModel.articleState.value
-        }
-        
-        func startObserving() {
-            Task {
-                let sequence = asyncSequence(for: articlesViewModel.articleState)
-                for try await state in sequence {
-                    self.articlesState = state
+        articlesViewModel.readArticles { [weak self] articles, error in
+            guard let self = self else { return }
+
+            DispatchQueue.main.async {
+                if let error = error {
+                    self.articlesState = ArticlesState(articles: [], loading: false, error: error.localizedDescription)
+                } else if let articles = articles {
+                    self.articlesState = ArticlesState(articles: articles, loading: false, error: nil)
+                } else {
+                    self.articlesState = ArticlesState(articles: [], loading: false, error: "Unknown error")
                 }
             }
         }
@@ -45,7 +46,7 @@ struct ArticlesScreen: View {
             if !viewModel.articlesState.articles.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 10) {
-                        ForEach(viewModel.articlesState.articles, id: \.self) { article in
+                        ForEach(viewModel.articlesState.articles, id: \.title) { article in
                             ArticleItemView(article: article)
                         }
                     }
@@ -53,7 +54,7 @@ struct ArticlesScreen: View {
             }
         }
         .onAppear {
-            viewModel.startObserving()
+            viewModel.loadArticles()
         }
     }
 }
@@ -69,7 +70,7 @@ struct AppBar: View {
 
 struct ArticleItemView: View {
 
-    var article: Article
+    var article: Articles
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
